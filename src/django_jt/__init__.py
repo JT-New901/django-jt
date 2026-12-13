@@ -4,7 +4,7 @@ from datetime import date
 from django.utils.dateparse import parse_duration
 from django.utils.timezone import datetime, timedelta
 
-__version__ = "0.4.0"
+__version__ = "0.4.1"
 
 
 def str_to_bool(value) -> bool:

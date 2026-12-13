@@ -28,7 +28,9 @@ __all__ = [
     "invite_user",
 ]
 
-#: Claim names copied onto the user (django_jt.auth.models.Auth901UserMixin) on sign-in.
+#: Claim names copied onto the user on sign-in. Each is written only when the host's user model has a
+#: matching concrete field, so a model that drops a name column (e.g. ``first_name = None``) is skipped
+#: instead of failing the whole sign-in.
 PROFILE_CLAIMS = ("email", "email_verified", "given_name", "family_name", "name", "locale")
 
 
@@ -152,21 +154,23 @@ class OIDCBackend(OIDCAuthenticationBackend):
         """Bind ``sub`` on first sign-in; Auth901's claims win for email, names and verified.
 
         Saved with ``update()``, not ``user.save()``: an email change from the IdP must not end the
-        session running this request.
+        session running this request. A claim is only written when the user model actually has that
+        concrete field, so hosts that omit ``first_name``/``last_name`` still sign in.
         """
         if not self.validate_claims(user, claims):
             raise SuspiciousOperation("Sign-in refused by validate_claims")
+        fields = {f.name for f in self.UserModel._meta.concrete_fields}
         email = self._email(claims)
         changes = {}
-        if hasattr(user, "auth901_sub") and not user.auth901_sub and claims.get("sub"):
+        if "auth901_sub" in fields and not user.auth901_sub and claims.get("sub"):
             changes["auth901_sub"] = claims["sub"].strip()
         if email and email != user.email:
             changes["email"] = email
-        if claims.get("given_name") and claims["given_name"] != user.first_name:
+        if "first_name" in fields and claims.get("given_name") and claims["given_name"] != user.first_name:
             changes["first_name"] = claims["given_name"]
-        if claims.get("family_name") and claims["family_name"] != user.last_name:
+        if "last_name" in fields and claims.get("family_name") and claims["family_name"] != user.last_name:
             changes["last_name"] = claims["family_name"]
-        if claims.get("email_verified") and hasattr(user, "email_verified_at") and user.email_verified_at is None:
+        if claims.get("email_verified") and "email_verified_at" in fields and user.email_verified_at is None:
             changes["email_verified_at"] = timezone.now()
         if not changes:
             return user
