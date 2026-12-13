@@ -22,12 +22,8 @@ class ExportMixin:
         self.custom_queryset = queryset
 
     def get_export_file_name(self):
-        now = timezone.now()
-        try:
-            filename = f"""{self.__class__.__name__.replace("ViewSet", "")}"""
-        except Exception:
-            filename = "file"
-        return f"""{filename} {now.strftime("%m-%d-%Y")}"""
+        name = self.__class__.__name__.replace("ViewSet", "") or "file"
+        return f"{name} {timezone.now():%m-%d-%Y}"
 
     @decorators.action(detail=False, methods=["get"], url_path="export/xlsx")
     def export_xlsx(
@@ -72,15 +68,11 @@ class ExportMixin:
                 except Exception:
                     pass
 
-        if format_types:
-            for f in format_types:
-                if callable(f):
-                    for col in df.columns:
-                        df = df.with_columns(
-                            df[col].map_elements(lambda v, f=f, col=col: f(col, v)).alias(
-                                col
-                            )
-                        )
+        for f in format_types:
+            if not callable(f):
+                continue
+            for col in df.columns:
+                df = df.with_columns(df[col].map_elements(lambda v, f=f, col=col: f(col, v)).alias(col))
 
         df = df.rename(rename_columns)
         df = df.drop([c for c in exclude_columns if c in df.columns])

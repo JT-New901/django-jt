@@ -2,23 +2,26 @@
 
 from __future__ import annotations
 
-from django_jt.auth.defaults import DEFAULT_AUTH901_BASE_URL, _setting
+from django_jt.auth.defaults import _setting, auth901_base_url
 
 AUTH901_HTTP_TIMEOUT = 15
+#: Scope requested from Auth901's token endpoints when ``AUTH901_SERVICE_SCOPES`` is unset.
+DEFAULT_SERVICE_SCOPES = "openid"
 
 __all__ = [
     "AUTH901_HTTP_TIMEOUT",
+    "DEFAULT_SERVICE_SCOPES",
     "auth901_base_url",
     "auth901_organization",
     "auth901_service_credentials",
     "link_auth901_sub",
+    "service_scopes",
 ]
 
 
-def auth901_base_url() -> str:
-    return (
-        _setting("AUTH901_BASE_URL", DEFAULT_AUTH901_BASE_URL) or DEFAULT_AUTH901_BASE_URL
-    ).rstrip("/")
+def service_scopes() -> str:
+    """``AUTH901_SERVICE_SCOPES`` (shared by invite and sync), else ``DEFAULT_SERVICE_SCOPES``."""
+    return (_setting("AUTH901_SERVICE_SCOPES") or DEFAULT_SERVICE_SCOPES).strip() or DEFAULT_SERVICE_SCOPES
 
 
 def auth901_service_credentials() -> tuple[str, str]:

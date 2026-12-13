@@ -1,11 +1,10 @@
-import operator
 from collections.abc import Callable
-from functools import reduce
 from typing import ClassVar
 
 from django.db.models import Q
 from django_filters import rest_framework as dj_filters
-from rest_framework.filters import BaseFilterBackend, SearchFilter as SearchFilter_
+from rest_framework.filters import BaseFilterBackend
+from rest_framework.filters import SearchFilter as SearchFilter_
 
 from django_jt.mixins.models import NameModelMixin
 
@@ -101,36 +100,36 @@ class FilterBackend(dj_filters.DjangoFilterBackend):
 
 
 class SearchFilter(SearchFilter_):
+    """DRF search over the view's ``search_fields``, plus ``id``, ``name`` on
+    :class:`~django_jt.mixins.models.NameModelMixin` models, and any field the client lists in
+    ``?search_fields=``.
+
+    ``?search_fields=`` names model fields, so it is an oracle: a host exposing sensitive or
+    cross-tenant columns should drop the query-string branch (or set its own backend).
+    """
+
     def get_search_fields(self, view, request):
-        fields = super().get_search_fields(view, request) or list()
-        fields.append("id")
-        fields = set(fields)
-        if (
-            (serializer := getattr(view, "serializer_class", None))
-            and hasattr(serializer, "Meta")
-            and hasattr(serializer.Meta, "model")
-            and issubclass(serializer.Meta.model, NameModelMixin)
-        ):
-            fields = fields.union(["name"])
-        if field_from_querystring := request.query_params.get("search_fields"):
-            fields = fields.union(
-                [
-                    search_field.strip()
-                    for search_field in field_from_querystring.split(",")
-                ]
-            )
+        fields = set(super().get_search_fields(view, request) or ()) | {"id"}
+        serializer = getattr(view, "serializer_class", None)
+        model = getattr(getattr(serializer, "Meta", None), "model", None)
+        if isinstance(model, type) and issubclass(model, NameModelMixin):
+            fields.add("name")
+        if requested := request.query_params.get("search_fields"):
+            fields.update(name.strip() for name in requested.split(","))
         return fields
 
 
 class ExtendedSearchFilter(SearchFilter):
-    """
-    Custom SearchFilter that applies default DRF search_fields filtering,
-    then ORs additional conditions for selected fields.
+    """DRF search over ``search_fields``, ORed with ``extra_search_fields`` (``__icontains`` per term).
+
+    Both halves stay inside the queryset the view was given, so an audience-scoped list cannot
+    surface rows the scope excluded.
     """
 
     extra_search_fields: ClassVar[list[str]] = []
 
     def filter_queryset(self, request, queryset, view):
+        scoped = queryset
         queryset = super().filter_queryset(request, queryset, view)
 
         search_terms = self.get_search_terms(request)
@@ -139,18 +138,12 @@ class ExtendedSearchFilter(SearchFilter):
         if not search_terms or not extra_fields:
             return queryset
 
-        or_filter = reduce(
-            operator.or_,
-            (
-                reduce(
-                    operator.or_,
-                    (Q(**{f"{field}__icontains": term}) for field in extra_fields),
-                )
-                for term in search_terms
-            ),
-        )
+        or_filter = Q()
+        for term in search_terms:
+            for field in extra_fields:
+                or_filter |= Q(**{f"{field}__icontains": term})
 
-        return (queryset | view.get_queryset().filter(or_filter)).distinct()
+        return (queryset | scoped.filter(or_filter)).distinct()
 
 
 class AudienceFilter(BaseFilterBackend):

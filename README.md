@@ -4,23 +4,23 @@ Reusable Django utilities for JatraTech projects: an Auth901-ready user model, m
 
 ## Install
 
-Source: [github.com/JatraTech/django-jt](https://github.com/JatraTech/django-jt).
+Source: [github.com/JT-New901/django-jt](https://github.com/JT-New901/django-jt).
 
 In another project:
 
 ```text
-uv add "django-jt[all] @ git+https://github.com/JatraTech/django-jt.git"
+uv add "django-jt[all] @ git+https://github.com/JT-New901/django-jt.git"
 ```
 
 A specific branch or tag (e.g. after a release):
 
 ```text
-uv add "django-jt[all] @ git+https://github.com/JatraTech/django-jt.git@v0.3.0"
+uv add "django-jt[all] @ git+https://github.com/JT-New901/django-jt.git@v0.4.0"
 ```
 
 **Office default:** install `django-jt[all]` once; enable only the features you wire in settings (see [Feature recipes](#feature-recipes)).
 
-**Releasing 0.3.0+ (maintainers):** tag `v0.3.0` on the django-jt repo after merge. In consuming apps (new901-admin, condhoa-backend, etc.) run `uv lock --upgrade-package django-jt` or pin the git URL with `@v0.2.0`, then reinstall so `sync_auth901_users` and org fail-fast apply.
+**Releasing 0.4.0+ (maintainers):** tag `v0.4.0` on the django-jt repo after merge. In consuming apps (new901-admin, condhoa-backend, etc.) run `uv lock --upgrade-package django-jt` or pin the git URL with `@v0.4.0`, then reinstall so `sync_auth901_users` and org fail-fast apply.
 
 ## Documentation
 
@@ -71,6 +71,7 @@ Install is the same for every profile: **`django-jt[all]`**. Runtime wiring pick
 | **DRF mixins only** | Import `django_jt.mixins.*`, `pagination`, `filters`; no Auth901 settings |
 | **JWT / no Auth901** | Leave `AUTH901_CLIENT_ID` unset; do not include `django_jt.urls` for OIDC; optional `AUTHENTICATION_BACKENDS = ["django_jt.backends.authentication.StatusBackend"]` for Django admin session login |
 | **Auth901 browser login** | `mozilla_django_oidc` in `INSTALLED_APPS`, `AUTH901_CLIENT_ID`, backends, `include("django_jt.urls")` |
+| **Auth901 bearer tokens** | `REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] = ["django_jt.auth.tokens.OIDCAuthentication"]` (no `mozilla_django_oidc` app needed for API-only hosts; still install `[oidc]`) |
 | **Postmaster mail** | `EMAIL_BACKEND = "django_jt.backends.email.postmaster.PostMasterEmailBackend"` |
 | **Gmail API** | Same backend path pattern: `django_jt.backends.email.gmail.GmailBackend`; `manage.py gmail_oauth_token` |
 | **Microsoft Graph** | `django_jt.backends.email.graph.GraphEmailBackend`; `manage.py graph_auth` |
@@ -106,6 +107,19 @@ INSTALLED_APPS = [
 
 `django_jt` ships only abstract models. The host app owns the concrete `User` and its migrations.
 
+**Ending sessions on access changes:** list `SessionVersionMixin` before `Auth901UserMixin` (so its
+session hash wins), and set `session_fields` to the fields that should invalidate a signed-in user
+(default `("is_active", "email")`). Changing one adds one to `token_version`, which also feeds
+`_get_session_auth_hash`, so admin sessions end too.
+
+```python
+from django_jt.auth import Auth901UserMixin, SessionVersionMixin
+
+
+class User(SessionVersionMixin, Auth901UserMixin):
+    session_fields = ("is_active", "email", "user_role")
+```
+
 ## Auth901 / mozilla-django-oidc
 
 Install the `oidc` extra (included in `[all]`). Defaults assume `AUTH901_BASE_URL=https://auth.new901.io` with PKCE (S256) and RS256. **`AUTH901_CLIENT_ID` has no package default** — set it in settings or the environment (example: `395373995647565826`).
@@ -127,7 +141,7 @@ AUTHENTICATION_BACKENDS = [
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "django_jt.auth.oidc.OIDCAuthentication",
+        "django_jt.auth.tokens.OIDCAuthentication",
     ],
 }
 
@@ -137,6 +151,8 @@ AUTH901_CLIENT_SECRET = env("AUTH901_CLIENT_SECRET", default="")
 ```
 
 `SessionRefresh` must follow session and authentication middleware. After `oidc_id_token_expiration`, a browser GET redirects to Auth901 with `prompt=none`. An `XMLHttpRequest` gets `403` and `refresh_url`. Renew waits `OIDC_RENEW_ID_TOKEN_EXPIRY_SECONDS` (15 minutes unless you set it).
+
+`django_jt.auth.tokens.OIDCAuthentication` verifies the page's `Authorization: Bearer <Auth901 access token>` locally against Auth901's JWKS (no userinfo round-trip per request), then maps it to a user through `OIDCBackend`. Accepted audiences are `OIDC_RP_CLIENT_ID`, `OIDC_SPA_CLIENT_ID`, and any `OIDC_EXTRA_CLIENT_IDS`; pin the issuer with `OIDC_ISSUER`; refuse accounts with `OIDC_ACCOUNT_INACTIVE_FIELD` (default `is_active`) and `OIDC_ACCOUNT_ON_HOLD_FIELD` (optional). `django_jt.auth.oidc.OIDCAuthentication` (mozilla's id_token bearer class) remains for id_token flows; the two are configured independently.
 
 ```python
 MIDDLEWARE = [
@@ -158,7 +174,9 @@ urlpatterns = [
 
 **Admin login:** With `AUTH901_CLIENT_ID` set and `mozilla_django_oidc` installed, `django_jt` prepends its templates directory so Django admin uses Auth901 OIDC instead of the username/password form. Install **django-backstage** for the branded Backstage login page; without Backstage, a minimal stock template with the same OIDC link is used. Optional `LOGIN_REDIRECT_URL = "/admin/"`. Do not ship a project-local `admin/login.html` unless you intentionally override this behavior.
 
-`OIDCBackend` looks up users by `auth901_sub`, then email, and writes `sub`, email, and name claims onto the user.
+`OIDCBackend` looks up users by `auth901_sub`, then email (never taking over an account bound to another subject), and writes `sub`, email, and name claims onto the user. It never creates users: the project invites people first. The claims written are `PROFILE_CLAIMS`; a host can override `validate_claims(user, claims)` for its own policy and `no_account_message` for its own wording.
+
+**Sign-out:** `django_jt.auth.sign_in` owns Auth901's URLs. `end_web_session(request)` clears Django's session and returns `oidc_logout_url(request)` (Auth901's `/api/logout`, landing on `LOGOUT_REDIRECT_URL`); `provider_logout` (the `OIDC_OP_LOGOUT_URL_METHOD`) delegates to the same URL, so `/oidc/logout/` and a host's own logout endpoint agree. `safe_next_path(request)` keeps only a same-site `?next=`.
 
 `POST /auth/invite/` (signed in) creates the person in Auth901 via `django_jt.auth.oidc.invite_user` and emails them an invite. Install the `rest` extra. Service API calls use `auth901_service_credentials()`: set **`AUTH901_SERVICE_CLIENT_ID` / `AUTH901_SERVICE_CLIENT_SECRET`**, or omit them and use the same **`AUTH901_CLIENT_ID` / `AUTH901_CLIENT_SECRET`** as browser OIDC when that Casdoor app allows client credentials (typical local dev). Production should use a dedicated M2M client via `AUTH901_SERVICE_*`.
 
@@ -172,7 +190,7 @@ Body: `{"email", "given_name", "family_name"}`. The answer is `201 {"id", "email
 
 Invite and sync both read organization from **`AUTH901_ORGANIZATION` or `AUTH901_ORGANIZATION_ID`** via `django_jt.auth.base.auth901_organization`. Bulk sync **requires** organization (the command fails fast if it is missing).
 
-**`AUTH901_SERVICE_SCOPES`:** invite (`oidc.invite_user`, `/oauth/v2/token`) and bulk sync (Casdoor `/api/login/oauth/access_token`) read the same setting. If it is unset, invite defaults to a Zitadel-style scope string and sync defaults to `openid`. Set one scope only when it works for both token endpoints in your Auth901 deployment.
+**`AUTH901_SERVICE_SCOPES`:** invite (`oidc.invite_user`, `/oauth/v2/token`) and bulk sync (Casdoor `/api/login/oauth/access_token`) read the same setting and both default to `openid`. Set it only when your Auth901 deployment needs a different scope on both token endpoints.
 
 ### Bulk sync to Auth901 (Casdoor admin API)
 
@@ -293,6 +311,6 @@ See `django_jt.backends.email.gmail` and `django_jt.backends.email.graph`. Manag
 
 Encrypted fields read `settings.FIELD_ENCRYPTION_KEYS` (a list of Fernet keys). The first key encrypts; every key can decrypt.
 
-## Out of package scope (0.3.x)
+## Out of package scope (0.4.x)
 
 Multi-tenant viewsets, L1 `record_viewset` factories, and audit/blueprint-specific API helpers are **not** in the installable package. Multi-tenant products (e.g. MemBlue, 901Levee) keep them under local `app/utils/` until a future optional extra with injectable host settings.

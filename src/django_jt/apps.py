@@ -7,11 +7,11 @@ def check_encryption_keys(app_configs, **kwargs):
 
     if getattr(settings, "DEBUG", False):
         return []
-    raw = getattr(settings, "FIELD_ENCRYPTION_KEYS", [])
-    if isinstance(raw, str):
-        raw = raw.split(",")
-    keys = [k.strip() for k in raw if k and str(k).strip()]
-    if keys:
+    try:
+        from django_jt.crypto import configured_keys
+    except ImportError:  # the crypto extra is optional; nothing can be encrypted without it
+        return []
+    if configured_keys():
         return []
     return [
         Warning(

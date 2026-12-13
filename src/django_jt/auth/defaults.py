@@ -1,12 +1,12 @@
 import os
 import sys
-from urllib.parse import urlencode
 
 DEFAULT_AUTH901_BASE_URL = "https://auth.new901.io"
 
 __all__ = [
     "DEFAULT_AUTH901_BASE_URL",
     "apply_oidc_defaults",
+    "auth901_base_url",
     "auth901_oidc_enabled",
     "oidc_defaults",
     "provider_logout",
@@ -79,8 +79,8 @@ def oidc_defaults(**overrides) -> dict:
         "OIDC_RP_CLIENT_SECRET": _setting("AUTH901_CLIENT_SECRET", ""),
         "OIDC_OP_LOGOUT_URL_METHOD": "django_jt.auth.defaults.provider_logout",
         "OIDC_DRF_AUTH_BACKEND": "django_jt.auth.oidc.OIDCBackend",
-        # Django's global default is None, and mozilla's logout view resolves it
-        # before it can redirect to Auth901 end-session.
+        # Django's global default is None; the logout view resolves it before
+        # the browser can be redirected to Auth901.
         "LOGOUT_REDIRECT_URL": _setting("LOGOUT_REDIRECT_URL", "/") or "/",
     }
     defaults.update(overrides)
@@ -91,7 +91,8 @@ def apply_oidc_defaults(**overrides) -> dict:
     """Write mozilla OIDC settings onto ``django.conf.settings`` from Auth901 values.
 
     Only fills missing or empty keys so hosts can override individual ``OIDC_*`` settings.
-    Called from ``DjangoJTConfig.ready``; hosts only need ``AUTH901_*``.
+    Called from ``DjangoJTConfig.ready`` (and again by RideAlong's settings after it sets its own
+    OIDC_* values); hosts only need ``AUTH901_*``.
     """
     from django.conf import settings
 
@@ -103,21 +104,13 @@ def apply_oidc_defaults(**overrides) -> dict:
     return values
 
 
-def provider_logout(request) -> str:
-    """Redirect to Auth901 end-session after the Django session is cleared."""
-    from django.conf import settings
+def auth901_base_url() -> str:
+    """Auth901's origin, no trailing slash (``AUTH901_BASE_URL``, else the local default)."""
+    return (_setting("AUTH901_BASE_URL", DEFAULT_AUTH901_BASE_URL) or DEFAULT_AUTH901_BASE_URL).rstrip("/")
 
-    base = (
-        _setting("AUTH901_BASE_URL", DEFAULT_AUTH901_BASE_URL) or DEFAULT_AUTH901_BASE_URL
-    ).rstrip("/")
-    redirect = getattr(settings, "LOGOUT_REDIRECT_URL", "/")
-    post_logout = (
-        request.build_absolute_uri(redirect)
-        if str(redirect).startswith("/")
-        else redirect
-    )
-    params = {
-        "client_id": _setting("AUTH901_CLIENT_ID", "") or "",
-        "post_logout_redirect_uri": post_logout,
-    }
-    return f"{base}/oidc/v1/end_session?{urlencode(params)}"
+
+def provider_logout(request) -> str:
+    """mozilla's ``OIDC_OP_LOGOUT_URL_METHOD``: Auth901's RP-initiated logout URL."""
+    from django_jt.auth.sign_in import oidc_logout_url
+
+    return oidc_logout_url(request)

@@ -6,6 +6,7 @@ import logging
 import re
 from dataclasses import dataclass
 from enum import Enum
+
 import requests
 
 from django_jt.auth.base import (
@@ -14,10 +15,10 @@ from django_jt.auth.base import (
     auth901_organization,
     auth901_service_credentials,
     link_auth901_sub,
+    service_scopes,
 )
 from django_jt.auth.defaults import _setting
 
-DEFAULT_SERVICE_SCOPE = "openid"
 _casdoor_token: str | None = None
 
 logger = logging.getLogger(__name__)
@@ -104,19 +105,16 @@ def _service_token() -> str:
         client_id, client_secret = auth901_service_credentials()
     except ValueError as exc:
         raise Auth901Error(str(exc)) from exc
-    scope = (_setting("AUTH901_SERVICE_SCOPES") or DEFAULT_SERVICE_SCOPE).strip() or DEFAULT_SERVICE_SCOPE
     token_url = f"{auth901_base_url()}/api/login/oauth/access_token"
     try:
         reply = requests.post(
             token_url,
             auth=(client_id, client_secret),
-            data={"grant_type": "client_credentials", "scope": scope},
+            data={"grant_type": "client_credentials", "scope": service_scopes()},
             timeout=AUTH901_HTTP_TIMEOUT,
         )
         reply.raise_for_status()
         access = (reply.json() or {}).get("access_token")
-    except Auth901Error:
-        raise
     except (requests.RequestException, ValueError, TypeError) as exc:
         raise Auth901Error("Could not obtain Auth901 service token.") from exc
     if not access:
@@ -141,8 +139,6 @@ def _casdoor_request(
         )
         reply.raise_for_status()
         return reply.json() or {}
-    except Auth901Error:
-        raise
     except (requests.RequestException, ValueError, TypeError) as exc:
         raise Auth901Error(f"Auth901 {method} {path} failed.") from exc
 
@@ -247,7 +243,7 @@ def _add_casdoor_user(
         "displayName": (display_name or casdoor_name).strip(),
         "type": "normal-user",
     }
-    application = (_setting("AUTH901_APPLICATION") or "").strip()
+    application = sync_application()
     if application:
         payload["signupApplication"] = application
     if password_options and password_options.initial_password:

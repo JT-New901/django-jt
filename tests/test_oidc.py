@@ -74,14 +74,14 @@ def test_oidc_defaults_read_loading_settings_module(monkeypatch):
     assert values["OIDC_OP_BASE_URL"] == "https://auth.settings.example"
 
 
-def test_provider_logout_uses_end_session(settings):
+def test_provider_logout_uses_auth901s_api_logout(settings):
     settings.LOGOUT_REDIRECT_URL = "/"
     request = SimpleNamespace(build_absolute_uri=lambda path: f"https://app.example.com{path}")
     url = provider_logout(request)
     parsed = urlparse(url)
     assert parsed.scheme == "https"
     assert parsed.netloc == "auth.new901.io"
-    assert parsed.path == "/oidc/v1/end_session"
+    assert parsed.path == "/api/logout"
     query = parse_qs(parsed.query)
     assert query["post_logout_redirect_uri"] == ["https://app.example.com/"]
 
@@ -95,11 +95,42 @@ def test_filter_users_by_auth901_sub():
 
 
 @pytest.mark.django_db
+def test_a_changed_session_field_bumps_the_token_version():
+    user = User.objects.create_user(username="ada", email="ada@example.com", password="x")
+    assert user.token_version == 0
+    user.first_name = "Ada"  # not a session field
+    user.save()
+    assert user.token_version == 0
+    user.is_active = False
+    user.save()
+    user.refresh_from_db()
+    assert user.token_version == 1
+
+
+@pytest.mark.django_db
+def test_update_fields_that_skip_the_session_fields_leave_the_version_alone():
+    user = User.objects.create_user(username="ada", email="ada@example.com", password="x")
+    User.objects.filter(pk=user.pk).update(email="other@example.com")
+    user.refresh_from_db()
+    user.first_name = "Ada"
+    user.save(update_fields=["first_name"])
+    user.refresh_from_db()
+    assert user.token_version == 0
+
+
+@pytest.mark.django_db
 def test_filter_users_by_email_fallback():
     user = User.objects.create_user(username="ada", email="ada@example.com", password="x")
     backend = OIDCBackend()
     matches = backend.filter_users_by_claims({"sub": "new-sub", "email": "ada@example.com"})
     assert list(matches) == [user]
+
+
+@pytest.mark.django_db
+def test_filter_users_never_matches_an_account_bound_to_another_sub():
+    User.objects.create_user(username="ada", email="ada@example.com", password="x", auth901_sub="sub-1")
+    backend = OIDCBackend()
+    assert not backend.filter_users_by_claims({"sub": "other-sub", "email": "ada@example.com"}).exists()
 
 
 @pytest.mark.django_db
@@ -113,7 +144,6 @@ def test_update_user_sets_sub_and_names():
             "email": "new@example.com",
             "given_name": "Ada",
             "family_name": "Lovelace",
-            "preferred_username": "ada",
         },
     )
     user.refresh_from_db()
@@ -121,7 +151,7 @@ def test_update_user_sets_sub_and_names():
     assert user.email == "new@example.com"
     assert user.first_name == "Ada"
     assert user.last_name == "Lovelace"
-    assert user.username == "ada"
+    assert user.username == "old"
 
 
 def test_session_refresh_passes_anonymous_get():
