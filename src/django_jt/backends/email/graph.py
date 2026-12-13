@@ -134,10 +134,16 @@ class GraphEmailBackend(BaseEmailBackend):
         client.send(**send_kwargs)
 
 
+def _graph_credentials() -> tuple[str, str]:
+    return (
+        getattr(settings, "MS_GRAPH_CLIENT_ID", "").strip(),
+        getattr(settings, "MS_GRAPH_TENANT_ID", "").strip(),
+    )
+
+
 class _GraphMailClient:
     def __init__(self) -> None:
-        client_id = getattr(settings, "MS_GRAPH_CLIENT_ID", "").strip()
-        tenant_id = getattr(settings, "MS_GRAPH_TENANT_ID", "").strip()
+        client_id, tenant_id = _graph_credentials()
         if not client_id or not tenant_id:
             raise GraphConfigurationError(
                 "MS_GRAPH_CLIENT_ID and MS_GRAPH_TENANT_ID must be set."
@@ -285,8 +291,5 @@ def _graph_file_attachments_from_message(message: EmailMessage) -> list[dict[str
 
 
 def graph_is_configured() -> bool:
-    client_id = getattr(settings, "MS_GRAPH_CLIENT_ID", "").strip()
-    tenant_id = getattr(settings, "MS_GRAPH_TENANT_ID", "").strip()
-    if not client_id or not tenant_id:
-        return False
-    return GraphEmailBackend.get_token_cache_path().exists()
+    client_id, tenant_id = _graph_credentials()
+    return bool(client_id and tenant_id) and GraphEmailBackend.get_token_cache_path().exists()

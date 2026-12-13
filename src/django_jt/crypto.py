@@ -27,7 +27,8 @@ logger = logging.getLogger("django_jt.crypto")
 _DEV_KEY = base64.urlsafe_b64encode(hashlib.sha256(b"new901-platform-development-only").digest())
 
 
-def _key_list() -> list[str]:
+def configured_keys() -> list[str]:
+    """``FIELD_ENCRYPTION_KEYS`` as a list (settings may hold a list or a comma-separated string)."""
     raw = getattr(settings, "FIELD_ENCRYPTION_KEYS", [])
     if isinstance(raw, str):
         raw = raw.split(",")
@@ -36,7 +37,7 @@ def _key_list() -> list[str]:
 
 @lru_cache(maxsize=1)
 def _fernet() -> MultiFernet:
-    keys = _key_list()
+    keys = configured_keys()
     if not keys:
         logger.warning("FIELD_ENCRYPTION_KEYS is empty; using the development key. Never do this in production.")
         keys = [_DEV_KEY.decode()]

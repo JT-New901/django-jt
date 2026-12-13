@@ -1,8 +1,10 @@
-from typing import Hashable, Protocol
+from collections.abc import Hashable
+from typing import Protocol
 
 from django.db.models import Q
 from rest_framework import generics, viewsets
 
+from django_jt.drf import OpenApiParameter, extend_schema
 from django_jt.pagination import StandardPagination
 
 
@@ -10,18 +12,6 @@ class AudienceFilterFn(Protocol):
     """Build a ``Q`` filter from the authenticated user (for ``audience_lookups`` callables)."""
 
     def __call__(self, user) -> Q: ...
-
-
-try:
-    from drf_spectacular.utils import OpenApiParameter, extend_schema
-except ImportError:
-    OpenApiParameter = None
-
-    def extend_schema(*args, **kwargs):
-        def decorator(cls):
-            return cls
-
-        return decorator
 
 
 class BaseListView(generics.ListAPIView):

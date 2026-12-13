@@ -1,4 +1,8 @@
 import requests
+from django.core.exceptions import SuspiciousOperation
+from django.db.models import Q
+from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 from mozilla_django_oidc.auth import OIDCAuthenticationBackend
 from mozilla_django_oidc.contrib.drf import (
     OIDCAuthentication as MozillaOIDCAuthentication,
@@ -12,18 +16,20 @@ from django_jt.auth.base import (
     auth901_base_url,
     auth901_organization,
     auth901_service_credentials,
+    service_scopes,
 )
-from django_jt.auth.defaults import _setting
-
-DEFAULT_SERVICE_SCOPES = "openid urn:zitadel:iam:org:project:id:zitadel:aud"
 
 __all__ = [
     "Auth901Unavailable",
     "OIDCAuthentication",
     "OIDCBackend",
+    "PROFILE_CLAIMS",
     "SessionRefresh",
     "invite_user",
 ]
+
+#: Claim names copied onto the user (django_jt.auth.models.Auth901UserMixin) on sign-in.
+PROFILE_CLAIMS = ("email", "email_verified", "given_name", "family_name", "name", "locale")
 
 
 class Auth901Unavailable(APIException):
@@ -38,7 +44,6 @@ def _access_token() -> str:
     except ValueError:
         raise Auth901Unavailable() from None
     token_url = f"{auth901_base_url()}/oauth/v2/token"
-    scope = (_setting("AUTH901_SERVICE_SCOPES") or DEFAULT_SERVICE_SCOPES).strip()
     try:
         reply = requests.post(
             token_url,
@@ -46,14 +51,12 @@ def _access_token() -> str:
                 "grant_type": "client_credentials",
                 "client_id": client_id,
                 "client_secret": client_secret,
-                "scope": scope,
+                "scope": service_scopes(),
             },
             timeout=AUTH901_HTTP_TIMEOUT,
         )
         reply.raise_for_status()
         access = (reply.json() or {}).get("access_token")
-    except Auth901Unavailable:
-        raise
     except (requests.RequestException, ValueError, TypeError) as exc:
         raise Auth901Unavailable() from exc
     if not access:
@@ -95,37 +98,89 @@ def invite_user(email: str, given_name: str, family_name: str) -> str:
 
 
 class OIDCBackend(OIDCAuthenticationBackend):
-    """Match users on ``auth901_sub``, then email; persist Auth901 claims."""
+    """Map an Auth901 identity to the project's user: match on ``auth901_sub``, then email.
+
+    Signing in never creates an account (the project invites people first), and the Auth901 claims are
+    written onto the matched user. A host overrides ``validate_claims`` for its own policy and may point
+    ``OIDC_ACCOUNT_ON_HOLD_FIELD`` / ``OIDC_ACCOUNT_INACTIVE_FIELD`` at fields it checks on sign-in. An
+    unmatched identity gets ``AuthenticationFailed(no_account_message)`` from the DRF bearer class
+    (``django_jt.auth.tokens``); the browser callback simply refuses to log anyone in.
+    """
+
+    #: Wording a host can override for an identity that matches no account.
+    no_account_message = _("No account matches this sign-in. Ask your administrator for an invitation.")
+
+    def verify_claims(self, claims):
+        """A claims set without a subject or email can't identify anyone (mozilla would still
+        accept it and fall through to email matching)."""
+        return bool((claims.get("sub") or "").strip() and self._email(claims))
 
     def filter_users_by_claims(self, claims):
-        sub = claims.get("sub")
+        sub = (claims.get("sub") or "").strip()
         if sub and hasattr(self.UserModel, "auth901_sub"):
             users = self.UserModel.objects.filter(auth901_sub=sub)
             if users.exists():
                 return users
-        email = claims.get("email")
+        email = self._email(claims)
         if email:
-            return self.UserModel.objects.filter(email__iexact=email)
+            candidates = self.UserModel.objects.filter(email__iexact=email)
+            if sub and hasattr(self.UserModel, "auth901_sub"):
+                # An account already bound to another subject is never taken over by email.
+                candidates = candidates.filter(Q(auth901_sub__isnull=True) | Q(auth901_sub=sub))
+            return candidates
         return self.UserModel.objects.none()
 
+    def get_userinfo(self, access_token, id_token, payload):
+        """Use already-verified claims when they identify the user; else ask Auth901.
+
+        The DRF bearer path verified the access token and passes its claims as ``payload``; the
+        browser callback verified the id_token the same way. Auth901 may still hand back an opaque
+        access token that cannot be decoded, so fall back to the userinfo endpoint.
+        """
+        if payload and (payload.get("sub") or "").strip() and self._email(payload):
+            return payload
+        return super().get_userinfo(access_token, id_token, payload)
+
     def create_user(self, claims):
-        user = super().create_user(claims)
-        return self.update_user(user, claims)
+        return None  # nobody is created by signing in
+
+    def validate_claims(self, user, claims):
+        """Extra check after the user is matched; return False to refuse. A host overrides this."""
+        return True
 
     def update_user(self, user, claims):
-        if hasattr(user, "auth901_sub") and claims.get("sub"):
-            user.auth901_sub = claims["sub"]
-        if claims.get("email"):
-            user.email = claims["email"]
-        if claims.get("given_name"):
-            user.first_name = claims["given_name"]
-        if claims.get("family_name"):
-            user.last_name = claims["family_name"]
-        username = claims.get("preferred_username")
-        if username:
-            user.username = username[:150]
-        user.save()
+        """Bind ``sub`` on first sign-in; Auth901's claims win for email, names and verified.
+
+        Saved with ``update()``, not ``user.save()``: an email change from the IdP must not end the
+        session running this request.
+        """
+        if not self.validate_claims(user, claims):
+            raise SuspiciousOperation("Sign-in refused by validate_claims")
+        email = self._email(claims)
+        changes = {}
+        if hasattr(user, "auth901_sub") and not user.auth901_sub and claims.get("sub"):
+            changes["auth901_sub"] = claims["sub"].strip()
+        if email and email != user.email:
+            changes["email"] = email
+        if claims.get("given_name") and claims["given_name"] != user.first_name:
+            changes["first_name"] = claims["given_name"]
+        if claims.get("family_name") and claims["family_name"] != user.last_name:
+            changes["last_name"] = claims["family_name"]
+        if claims.get("email_verified") and hasattr(user, "email_verified_at") and user.email_verified_at is None:
+            changes["email_verified_at"] = timezone.now()
+        if not changes:
+            return user
+        if "email" in changes:
+            taken = self.UserModel.objects.filter(email__iexact=changes["email"]).exclude(pk=user.pk).exists()
+            if taken:
+                raise SuspiciousOperation("Auth901 email already belongs to another account")
+        self.UserModel.objects.filter(pk=user.pk).update(**changes)
+        for name, value in changes.items():
+            setattr(user, name, value)
         return user
+
+    def _email(self, claims) -> str:
+        return self.UserModel.objects.normalize_email(claims.get("email") or "").lower()
 
 
 class OIDCAuthentication(MozillaOIDCAuthentication):
@@ -136,4 +191,7 @@ class OIDCAuthentication(MozillaOIDCAuthentication):
 
 
 class SessionRefresh(MozillaSessionRefresh):
-    """Renew an expired Auth901 browser session. Place after AuthenticationMiddleware."""
+    """Renew an expired Auth901 browser session. Place after AuthenticationMiddleware.
+
+    Keep ``/api/`` in ``OIDC_EXEMPT_URLS``: a fetch can't follow a redirect to Auth901.
+    """

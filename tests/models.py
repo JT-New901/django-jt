@@ -1,10 +1,10 @@
 from django.db import models
 
-from django_jt.auth import Auth901UserMixin
+from django_jt.auth import Auth901UserMixin, SessionVersionMixin
 from django_jt.mixins.models import NameModelMixin
 
 
-class User(Auth901UserMixin):
+class User(SessionVersionMixin, Auth901UserMixin):
     pass
 
 

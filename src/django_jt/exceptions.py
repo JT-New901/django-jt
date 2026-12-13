@@ -1,5 +1,6 @@
+from django.utils.translation import gettext
 from drf_standardized_errors.formatter import ExceptionFormatter as ExceptionFormatter_
-from drf_standardized_errors.types import ErrorResponse
+from drf_standardized_errors.types import Error, ErrorResponse
 
 
 def error_items(errors) -> list[dict]:
@@ -26,9 +27,6 @@ class ExceptionFormatter(ExceptionFormatter_):
 
     def format_error_response(self, error_response: ErrorResponse):
         if not error_response.errors:
-            from django.utils.translation import gettext
-            from drf_standardized_errors.types import Error
-
             error_response.errors = [
                 Error("invalid", gettext("Check the information and try again."), None)
             ]
@@ -43,9 +41,3 @@ class ExceptionFormatter(ExceptionFormatter_):
             "errors": error_items(error_response.errors),
             "request_id": _request_id(self.context),
         }
-
-
-class ScrappingException(Exception):
-    def __init__(self, message="", data=None, *args: object) -> None:
-        super().__init__(message, *args)
-        self.data = data or {}

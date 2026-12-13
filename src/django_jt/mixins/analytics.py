@@ -7,19 +7,7 @@ from rest_framework import generics, response
 
 from django_jt import get_last_date_of_week
 from django_jt.analytics.validators import AnalyticsData
-
-try:
-    from drf_spectacular.types import OpenApiTypes
-    from drf_spectacular.utils import OpenApiParameter, extend_schema
-except ImportError:
-    OpenApiTypes = None
-    OpenApiParameter = None
-
-    def extend_schema(*args, **kwargs):
-        def decorator(cls):
-            return cls
-
-        return decorator
+from django_jt.drf import OpenApiParameter, OpenApiTypes, extend_schema
 
 
 class AnalyticsDataViewMixin(generics.ListAPIView):
@@ -77,7 +65,7 @@ class AnalyticsGraphViewMixin(generics.ListAPIView):
         year = item.get("year")
         date_obj = datetime(year, month, 1)
 
-        item["label_x"] = f"{date_obj.strftime('%b, %Y')}"
+        item["label_x"] = date_obj.strftime("%b, %Y")
         item["label_y"] = f"${item.get('data')}"
         return item
 
@@ -86,17 +74,15 @@ class AnalyticsGraphViewMixin(generics.ListAPIView):
         item["label_y"] = f"${item.get('data')}"
         return item
 
-    def get_graph_data(
-        self, qs: QuerySet, interval_type: Literal["weekly", "monthly", "yearly"]
-    ):
-        data = []
-        if interval_type == "weekly":
-            data = map(lambda x: self.map_weekly_data(x), qs)
-        elif interval_type == "monthly":
-            data = map(lambda x: self.map_monthly_data(x), qs)
-        elif interval_type == "yearly":
-            data = map(lambda x: self.map_yearly_data(x), qs)
-        return list(data)
+    def get_graph_data(self, qs: QuerySet, interval_type: Literal["weekly", "monthly", "yearly"]):
+        """``qs`` rows labelled per ``interval_type`` (an unknown type labels nothing)."""
+        mappers = {
+            "weekly": self.map_weekly_data,
+            "monthly": self.map_monthly_data,
+            "yearly": self.map_yearly_data,
+        }
+        mapper = mappers.get(interval_type)
+        return [mapper(row) for row in qs] if mapper else []
 
     def list(self, request, *args, **kwargs):
         interval_type = request.query_params.get("interval_type", "monthly")

@@ -10,6 +10,11 @@ DEFAULT_POSTMASTER_URI = "https://postmaster.new901.io"
 
 
 def _setting(name, default=None):
+    """Settings first, then env: Postmaster runs in tasks where settings is the configured source.
+
+    (``auth.defaults._setting`` reads env first, because Auth901 credentials often come from the
+    process environment before ``settings.configured`` is true.)
+    """
     return getattr(settings, name, None) or os.getenv(name, default)
 
 
@@ -57,26 +62,7 @@ class PostMasterEmailBackend(BaseEmailBackend):
     def send_messages(self, email_messages):
         sent = 0
         for message in email_messages:
-            payload = {
-                "to": message.to,
-                "cc": message.cc,
-                "bcc": message.bcc,
-                "subject": message.subject,
-                "text": message.body,
-            }
-            if message.reply_to:
-                payload["reply_to"] = message.reply_to[0]
-            for content, mimetype in getattr(message, "alternatives", []):
-                if mimetype == "text/html":
-                    payload["html"] = content
-            _from = (parseaddr(getattr(message, "from_email", "") or "")[1] or "").strip()
-            if _from:
-                payload["provider_sender_email"] = _from
-            _provider_name = (getattr(message, "provider_name", "") or "").strip()
-            if _provider_name:
-                payload["provider_name"] = _provider_name
-            if self.user_sub:
-                payload["user_sub"] = str(self.user_sub)
+            payload = self._payload(message)
             try:
                 res = self._post(payload)
                 if res.status_code == 401:
@@ -88,3 +74,26 @@ class PostMasterEmailBackend(BaseEmailBackend):
                 if not self.fail_silently:
                     raise
         return sent
+
+    def _payload(self, message) -> dict:
+        payload = {
+            "to": message.to,
+            "cc": message.cc,
+            "bcc": message.bcc,
+            "subject": message.subject,
+            "text": message.body,
+        }
+        if message.reply_to:
+            payload["reply_to"] = message.reply_to[0]
+        for content, mimetype in getattr(message, "alternatives", []):
+            if mimetype == "text/html":
+                payload["html"] = content
+        sender = (parseaddr(getattr(message, "from_email", "") or "")[1] or "").strip()
+        if sender:
+            payload["provider_sender_email"] = sender
+        provider_name = (getattr(message, "provider_name", "") or "").strip()
+        if provider_name:
+            payload["provider_name"] = provider_name
+        if self.user_sub:
+            payload["user_sub"] = str(self.user_sub)
+        return payload

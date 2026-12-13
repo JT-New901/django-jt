@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "django-jt"
-version = "0.3.4"
+version = "0.4.0"
 description = "JatraTech Django toolkit: Auth901 OIDC and Casdoor user sync, DRF helpers (pagination, filters, proximity ordering, XLSX export, analytics), Postmaster/Gmail/Graph email, model mixins, encrypted fields, and request-ID middleware."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.urls]
-Repository = "https://github.com/JatraTech/django-jt"
+Repository = "https://github.com/JT-New901/django-jt"
 
 [project.optional-dependencies]
 models = ["django-userforeignkey"]
@@ -42,52 +42,27 @@ all = [
     "polars>=1.34",
     "styleframe>=4.2",
 ]
-test = [
-    "celery",
-    "pytest",
-    "pytest-django",
-    "django-userforeignkey",
-    "djangorestframework",
-    "django-filter",
-    "cryptography",
-    "mozilla-django-oidc",
-    "requests",
-    "pillow>=11.0",
-    "google-api-python-client>=2.184.0",
-    "google-auth[pyopenssl]>=2.41.0",
-    "google-auth-oauthlib>=1.2.0",
-    "msal>=1.38.0",
-    "pydantic>=2",
-    "polars>=1.34",
-    "styleframe>=4.2",
-]
+test = ["celery", "pytest", "pytest-django"]
 
 [dependency-groups]
-dev = [
-    "celery",
-    "pytest",
-    "pytest-django",
-    "django-userforeignkey",
-    "djangorestframework",
-    "django-filter",
-    "cryptography",
-    "mozilla-django-oidc",
-    "requests",
-    "pillow>=11.0",
-    "google-api-python-client>=2.184.0",
-    "google-auth[pyopenssl]>=2.41.0",
-    "google-auth-oauthlib>=1.2.0",
-    "msal>=1.38.0",
-    "pydantic>=2",
-    "polars>=1.34",
-    "styleframe>=4.2",
-]
+dev = ["celery>=5.4.0", "django-jt[all,test]"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 django_jt = ["templates/**/*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["django_jt", "tests"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.settings"

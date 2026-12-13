@@ -26,12 +26,8 @@ class BaseModelSerializer(ModelSerializer):
 
     def get_field_names(self, declared_fields, info):
         fields = super().get_field_names(declared_fields, info)
-        excluded_fields = (
-            set(self.always_exclude_fields) - set(self.Meta.ignore_always_exclude_fields)
-            if getattr(self.Meta, "ignore_always_exclude_fields", None)
-            else self.always_exclude_fields
-        )
-        return [f for f in fields if f not in excluded_fields]
+        keep = set(getattr(self.Meta, "ignore_always_exclude_fields", None) or ())
+        return [f for f in fields if f in keep or f not in self.always_exclude_fields]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -99,8 +95,8 @@ class ContentTypeByNameSerializer(serializers.ChoiceField):
         app_label, model = data.split(".", 1)
         try:
             return ContentType.objects.get(app_label=app_label.lower(), model=model.lower())
-        except ContentType.DoesNotExist:
-            raise serializers.ValidationError(f"Invalid content type: {data}")
+        except ContentType.DoesNotExist as exc:
+            raise serializers.ValidationError(f"Invalid content type: {data}") from exc
 
 
 def get_image_url(request, file_field) -> str | None:

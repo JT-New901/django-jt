@@ -78,6 +78,7 @@ class Command(BaseCommand):
             qs = qs.filter(Q(auth901_sub__isnull=True) | Q(auth901_sub=""))
 
         counts: Counter[str] = Counter()
+        # Live runs grant membership inside sync_user; a dry run only reports what it would grant.
         grant_app = sync_application() if dry_run else ""
         grantable = {
             SyncOutcome.LINKED_EXISTING,

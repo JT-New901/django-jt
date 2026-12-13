@@ -587,7 +587,7 @@ wheels = [
 
 [[package]]
 name = "django-jt"
-version = "0.3.4"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "django", version = "5.2.18", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -644,49 +644,14 @@ rest = [
 ]
 test = [
     { name = "celery" },
-    { name = "cryptography" },
-    { name = "django-filter", version = "26.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "django-filter", version = "26.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "django-userforeignkey" },
-    { name = "djangorestframework" },
-    { name = "google-api-python-client" },
-    { name = "google-auth", extra = ["pyopenssl"] },
-    { name = "google-auth-oauthlib" },
-    { name = "mozilla-django-oidc" },
-    { name = "msal" },
-    { name = "pillow", version = "12.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "polars", version = "2.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "polars", version = "2.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "pydantic" },
     { name = "pytest" },
     { name = "pytest-django" },
-    { name = "requests" },
-    { name = "styleframe" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "celery" },
-    { name = "cryptography" },
-    { name = "django-filter", version = "26.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "django-filter", version = "26.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "django-userforeignkey" },
-    { name = "djangorestframework" },
-    { name = "google-api-python-client" },
-    { name = "google-auth", extra = ["pyopenssl"] },
-    { name = "google-auth-oauthlib" },
-    { name = "mozilla-django-oidc" },
-    { name = "msal" },
-    { name = "pillow", version = "12.3.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "pillow", version = "13.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "polars", version = "2.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
-    { name = "polars", version = "2.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
-    { name = "pydantic" },
-    { name = "pytest" },
-    { name = "pytest-django" },
-    { name = "requests" },
-    { name = "styleframe" },
+    { name = "django-jt", extra = ["all", "test"] },
 ]
 
 [package.metadata]
@@ -694,69 +659,40 @@ requires-dist = [
     { name = "celery", marker = "extra == 'test'" },
     { name = "cryptography", marker = "extra == 'all'" },
     { name = "cryptography", marker = "extra == 'crypto'" },
-    { name = "cryptography", marker = "extra == 'test'" },
     { name = "django", specifier = ">=4.2" },
     { name = "django-filter", marker = "extra == 'all'" },
     { name = "django-filter", marker = "extra == 'rest'" },
-    { name = "django-filter", marker = "extra == 'test'" },
     { name = "django-userforeignkey", marker = "extra == 'all'" },
     { name = "django-userforeignkey", marker = "extra == 'models'" },
-    { name = "django-userforeignkey", marker = "extra == 'test'" },
     { name = "djangorestframework", marker = "extra == 'all'" },
     { name = "djangorestframework", marker = "extra == 'rest'" },
-    { name = "djangorestframework", marker = "extra == 'test'" },
     { name = "drf-standardized-errors", marker = "extra == 'all'" },
     { name = "drf-standardized-errors", marker = "extra == 'errors'" },
     { name = "google-api-python-client", marker = "extra == 'all'", specifier = ">=2.184.0" },
-    { name = "google-api-python-client", marker = "extra == 'test'", specifier = ">=2.184.0" },
     { name = "google-auth", extras = ["pyopenssl"], marker = "extra == 'all'", specifier = ">=2.41.0" },
-    { name = "google-auth", extras = ["pyopenssl"], marker = "extra == 'test'", specifier = ">=2.41.0" },
     { name = "google-auth-oauthlib", marker = "extra == 'all'", specifier = ">=1.2.0" },
-    { name = "google-auth-oauthlib", marker = "extra == 'test'", specifier = ">=1.2.0" },
     { name = "mozilla-django-oidc", marker = "extra == 'all'" },
     { name = "mozilla-django-oidc", marker = "extra == 'oidc'" },
-    { name = "mozilla-django-oidc", marker = "extra == 'test'" },
     { name = "msal", marker = "extra == 'all'", specifier = ">=1.38.0" },
-    { name = "msal", marker = "extra == 'test'", specifier = ">=1.38.0" },
     { name = "pillow", marker = "extra == 'all'", specifier = ">=11.0" },
-    { name = "pillow", marker = "extra == 'test'", specifier = ">=11.0" },
     { name = "polars", marker = "extra == 'all'", specifier = ">=1.34" },
     { name = "polars", marker = "extra == 'analytics'", specifier = ">=1.34" },
-    { name = "polars", marker = "extra == 'test'", specifier = ">=1.34" },
     { name = "pydantic", marker = "extra == 'all'", specifier = ">=2" },
     { name = "pydantic", marker = "extra == 'analytics'", specifier = ">=2" },
-    { name = "pydantic", marker = "extra == 'test'", specifier = ">=2" },
     { name = "pytest", marker = "extra == 'test'" },
     { name = "pytest-django", marker = "extra == 'test'" },
     { name = "requests", marker = "extra == 'all'" },
     { name = "requests", marker = "extra == 'email'" },
     { name = "requests", marker = "extra == 'rest'" },
-    { name = "requests", marker = "extra == 'test'" },
     { name = "styleframe", marker = "extra == 'all'", specifier = ">=4.2" },
     { name = "styleframe", marker = "extra == 'analytics'", specifier = ">=4.2" },
-    { name = "styleframe", marker = "extra == 'test'", specifier = ">=4.2" },
 ]
 provides-extras = ["models", "crypto", "rest", "email", "errors", "oidc", "analytics", "all", "test"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "celery" },
-    { name = "cryptography" },
-    { name = "django-filter" },
-    { name = "django-userforeignkey" },
-    { name = "djangorestframework" },
-    { name = "google-api-python-client", specifier = ">=2.184.0" },
-    { name = "google-auth", extras = ["pyopenssl"], specifier = ">=2.41.0" },
-    { name = "google-auth-oauthlib", specifier = ">=1.2.0" },
-    { name = "mozilla-django-oidc" },
-    { name = "msal", specifier = ">=1.38.0" },
-    { name = "pillow", specifier = ">=11.0" },
-    { name = "polars", specifier = ">=1.34" },
-    { name = "pydantic", specifier = ">=2" },
-    { name = "pytest" },
-    { name = "pytest-django" },
-    { name = "requests" },
-    { name = "styleframe", specifier = ">=4.2" },
+    { name = "celery", specifier = ">=5.4.0" },
+    { name = "django-jt", extras = ["all", "test"] },
 ]
 
 [[package]]
