@@ -154,6 +154,30 @@ def test_update_user_sets_sub_and_names():
     assert user.username == "old"
 
 
+@pytest.mark.django_db
+def test_update_user_skips_name_claims_when_the_model_has_no_columns():
+    """A host model without ``first_name``/``last_name`` must still sign in."""
+    from tests.models import NamedlessUser
+
+    user = NamedlessUser.objects.create(username="old", email="old@example.com")
+    backend = OIDCBackend()
+    backend.UserModel = NamedlessUser
+    changed = backend.update_user(
+        user,
+        {
+            "sub": "sub-name-less",
+            "email": "new@example.com",
+            "email_verified": True,
+            "given_name": "Ada",
+            "family_name": "Lovelace",
+        },
+    )
+    changed.refresh_from_db()
+    assert changed.auth901_sub == "sub-name-less"
+    assert changed.email == "new@example.com"
+    assert changed.email_verified_at is not None
+
+
 def test_session_refresh_passes_anonymous_get():
     assert issubclass(SessionRefresh, MozillaSessionRefresh)
 

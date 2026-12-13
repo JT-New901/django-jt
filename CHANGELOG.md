@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- **Auth901 fix:** `OIDCBackend.update_user` writes a profile claim only when the host's user model has a matching concrete field. It persists changes with `queryset.update()`, so a model that disables `first_name`/`last_name` (`= None`, as new901-admin does) previously failed sign-in with `FieldDoesNotExist`. `auth901_sub`, `email`, `email_verified_at` and—when the columns exist—the name claims are still synced.
+
 ## 0.4.0
 
 - **Auth901:** `auth.tokens` verifies Auth901 access tokens locally (JWKS, issuer pin, accepted client ids) with `OIDCAuthentication` / `OIDCScheme`, `account_problem` (settings `OIDC_ACCOUNT_ON_HOLD_FIELD`, `OIDC_ACCOUNT_INACTIVE_FIELD`), `with_profile` (one cached userinfo per token) and `OIDC_EXTRA_CLIENT_IDS` for extra accepted audiences.
